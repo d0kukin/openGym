@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useStore, DEF } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { _resetWatchSync, _setWatchPluginForTest, startWatchSync } from '../lib/watch-sync.ts'
 import { HeartRateCard, createRecorder } from './HeartRate.jsx'
 
 let recorder
@@ -96,4 +97,65 @@ it('uses explicit actions for scan, recording, sharing, saving and deletion whil
   expect(plugin.deleteSession).toHaveBeenCalledWith({ sessionId: record.id })
   expect(panel.textContent).toContain('Завершённых записей пока нет')
   expect(JSON.stringify(useStore.getState().S)).toBe(before)
+})
+
+it('keeps Lab markers on the same row when the offline watch bridge has no watch', async () => {
+  const sendSnapshot = vi.fn()
+  _setWatchPluginForTest({
+    status: async () => ({ supported: false, paired: false, installed: false, garmin: false }),
+    drain: async () => ({ events: [] }),
+    addListener: async () => ({ remove() {} }),
+    sendSnapshot,
+  })
+  const sessionId = 'strap'
+  const idle = { selected: true, autoStart: true, state: 'idle' }
+  let state = idle
+  const plugin = {
+    snapshot: async () => state,
+    start: vi.fn(async args => {
+      state = { ...state, ...args, sessionId, state: 'recording' }
+      return { sessionId }
+    }),
+    mark: vi.fn(async () => {}),
+    stop: vi.fn(async () => { state = idle }),
+  }
+  recorder = createRecorder(plugin, useStore, useUI)
+  const stopLink = await startWatchSync({ useStore, useUI })
+  const update = fn => useStore.getState().update(fn, false)
+  const edit = fields => update(s => Object.assign(s.active.entries[0].sets[0], fields))
+  try {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // The plan has no sid. The real watch-sync subscriber assigns it even in offlineLab.
+    update(s => {
+      s.active = { id: 'w', start: Date.now(), entries: [{ id: '3948', sets: [{ done: false, r: 10 }] }] }
+    })
+    await recorder.newWorkout()
+    expect(plugin.start.mock.calls).toEqual([[{ mode: 'workout', workoutId: 'w', automatic: true }]])
+    const target = { sessionId, setId: useStore.getState().S.active.entries[0].sets[0].sid }
+    expect(target.setId).toEqual(expect.stringMatching(/\S/))
+    edit({ done: true, at: Date.now() })
+    useUI.getState().startRest(90, 0, { forSet: 0 })
+    edit({ r: 9 })
+    useUI.getState().addRest(-45)
+    useUI.getState().stopRest()
+    edit({ done: false })
+    edit({ done: true, at: Date.now() })
+    update(s => { s.workouts.push(s.active); s.active = null })
+    await recorder.command('drain', async () => {})
+    expect(plugin.mark.mock.calls.map(([m]) => m)).toEqual([
+      { ...target, kind: 'set' },
+      { ...target, kind: 'rest_start', restMs: 90000 },
+      { ...target, kind: 'rest_adjust', restMs: 45000 },
+      { ...target, kind: 'rest_end' },
+      { ...target, kind: 'undo_set' },
+      { ...target, kind: 'set' },
+    ])
+    expect(plugin.stop.mock.calls).toEqual([[{ sessionId, reason: 'finish' }]])
+    expect(sendSnapshot).not.toHaveBeenCalled()
+  } finally {
+    useUI.getState().stopRest()
+    stopLink()
+    _resetWatchSync()
+    vi.useRealTimers()
+  }
 })

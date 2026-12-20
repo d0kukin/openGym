@@ -46,6 +46,27 @@ public class MetricsTest {
         }
     }
 
+    @Test public void ticksWithoutTimersBoundEachOtherAndTheLastOneEndsWithTheWorkout() throws IOException {
+        Signals s = new Signals(row -> {});
+        long seq = 0;
+        // No rest timer between two exercises in a superset, or after its final tick.
+        for (int second = 0; second <= 65; second++) {
+            long ns = second * SECOND;
+            s.measurement(seq++, ns, 1, bpm(second <= 20 ? 120 : 100));
+            if (second == 0) s.mark(seq++, ns, "set", "first", null);
+            if (second == 20) s.mark(seq++, ns, "set", "last", null);
+        }
+        s.mark(seq, 65 * SECOND, "stop", null, null);
+        s.finish(65 * SECOND);
+        assertEquals(2, s.hrr.rests.size());
+        Hrr.Rest first = s.hrr.rests.get(0), last = s.hrr.rests.get(1);
+        assertNull(first.targets[0].drop);
+        assertEquals("rest_too_short", first.targets[0].reason);
+        assertEquals(20, last.targets[0].drop, 0);
+        assertEquals("rest_too_short", last.targets[1].reason);
+        assertEquals("rest_too_short", last.targets[2].reason);
+    }
+
     @Test public void previousTimerCannotEndRecoveryForANewerSetOrTheOtherSide() throws IOException {
         for (boolean sameRow : new boolean[] {false, true}) {
             String firstSide = sameRow ? "L" : null;
