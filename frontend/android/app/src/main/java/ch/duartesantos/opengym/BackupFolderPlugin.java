@@ -53,6 +53,10 @@ public class BackupFolderPlugin extends Plugin {
     private static final int RW = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     // The only files write and prune touch: "opengym-backup-2026-10-15.json", "...-2.json".
     static final Pattern BACKUP_NAME = Pattern.compile("opengym-backup-\\d{4}-\\d{2}-\\d{2}(-[2-9])?\\.json");
+    // A folder picked with SAF can contain the real diary's backups. Keep Lab writes
+    // and retention disjoint even if both apps were granted the very same folder.
+    static final String PREFIX = BuildConfig.APPLICATION_ID.endsWith(".lab") ? "lab-" : "";
+    static final Pattern STORED_NAME = Pattern.compile(PREFIX + BACKUP_NAME.pattern());
     // Writes and listings go through a content provider, which may be a cloud app: off the main
     // thread, and one at a time so two backups never race for the same name.
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -114,8 +118,9 @@ public class BackupFolderPlugin extends Plugin {
         io.execute(() -> {
             try {
                 ContentResolver cr = getContext().getContentResolver();
-                Uri doc = childNamed(tree, name);
-                if (doc == null) doc = DocumentsContract.createDocument(cr, root(tree), "application/json", name);
+                String storedName = PREFIX + name;
+                Uri doc = childNamed(tree, storedName);
+                if (doc == null) doc = DocumentsContract.createDocument(cr, root(tree), "application/json", storedName);
                 if (doc == null) throw new IllegalStateException("the folder refused a new file");
                 // "wt": truncate, so a shorter copy does not keep the tail of a longer one.
                 try (OutputStream out = cr.openOutputStream(doc, "wt")) {
@@ -135,7 +140,7 @@ public class BackupFolderPlugin extends Plugin {
     public void prune(PluginCall call) {
         String uri = call.getString("uri");
         String pattern = call.getString("pattern");
-        String written = call.getString("written", "");
+        String written = PREFIX + call.getString("written", "");
         int keep = call.getInt("keep", 14);
         if (uri == null || pattern == null || keep < 1) {
             call.reject("uri, pattern and keep are required");
@@ -151,7 +156,7 @@ public class BackupFolderPlugin extends Plugin {
             try {
                 List<String[]> older = new ArrayList<>();   // { name, document id }
                 for (String[] child : children(tree)) {
-                    if (BACKUP_NAME.matcher(child[0]).matches() && !child[0].equals(written)) older.add(child);
+                    if (STORED_NAME.matcher(child[0]).matches() && !child[0].equals(written)) older.add(child);
                 }
                 // Newest first by the date in the name, as the Documents/openGym prune does.
                 older.sort((a, b) -> b[0].compareTo(a[0]));

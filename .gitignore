@@ -9,6 +9,16 @@ data/
 # Local config
 .env
 
+# Lab captures, exports, device traces and signing material stay local.
+/.lab-private/
+*Log-????-??-??-*.txt
+*.jks
+*.keystore
+*.p12
+*.apk
+*.apks
+*.aab
+
 # Build output / deps
 frontend/dist/
 node_modules/

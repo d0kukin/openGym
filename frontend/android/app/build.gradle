@@ -161,6 +161,10 @@ apply from: 'capacitor.build.gradle'
 // 2.4 MB. Capacitor's own keep rules cover the plugins. The other channels stay unshrunk until
 // their Play services, ML Kit and Garmin parts have been tried with it.
 androidComponents {
+    // Keep Lab separate from both the published apps and upstream's .test builds.
+    onVariants(selector().withName("offlineDebug")) { variant ->
+        variant.applicationId.set("ch.duartesantos.opengym.offline.lab")
+    }
     beforeVariants(selector().withBuildType("release")) { v ->
         if (v.flavorName == "fdroid") v.minifyEnabled = true
     }
