@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>openGym Lab · Схемы BLE</title>
+  <!-- Self-contained rendering: system monospace stack, no web-font fetch.
+       The two scripts below are OPTIONAL and power only the PNG/PDF export
+       buttons; the diagram renders fully offline without them. -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .header {
+      margin-bottom: 2rem;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      background: #22d3ee;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 0.875rem;
+      margin-left: 1.75rem;
+    }
+
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 100%;
+      min-width: 900px;
+      display: block;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 2rem;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 0.75rem;
+      border: 1px solid #1e293b;
+      padding: 1.25rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .card-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+
+    .card h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .card ul {
+      list-style: none;
+      color: #94a3b8;
+      font-size: 0.75rem;
+    }
+
+    .card li {
+      margin-bottom: 0.375rem;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      color: #475569;
+      font-size: 0.75rem;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 0.5rem;
+      margin-left: auto;
+      flex-shrink: 0;
+      align-items: center;
+    }
+    .toolbar-toggle {
+      background: transparent;
+      border: none;
+      color: #475569;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0.375rem;
+      transition: color 0.2s, background 0.2s;
+    }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30, 41, 59, 0.5); }
+    .toolbar-actions {
+      display: none;
+      gap: 0.5rem;
+    }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid #334155;
+      color: #94a3b8;
+      padding: 0.375rem 0.75rem;
+      border-radius: 0.375rem;
+      font-family: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .toolbar-actions button:hover {
+      background: rgba(51, 65, 85, 0.8);
+      color: white;
+      border-color: #475569;
+    }
+
+    @media print {
+      body { background: #020617; padding: 1rem; }
+      .toolbar { display: none !important; }
+    }
+
+    .subtitle {line-height:1.65; max-width:90%}
+    .header {margin-bottom:1.3rem}
+    .diagram-container {margin-top:1.1rem; padding:1rem}
+    .card li {line-height:1.6; font-size:13px}
+    .cards {margin-top:1.1rem}
+    .diagram-container h2 {font-size:1rem; padding:.55rem 0 1rem .45rem; color:#e2e8f0}
+    .diagram-container svg {min-width:840px}
+    .footer {line-height:1.5}
+    .pages {display:flex; flex-wrap:wrap; gap:8px}
+    .pages button {border:1px solid #334155; border-radius:6px; padding:10px 14px; background:#0f172a; color:#bbcde2; font:inherit; font-size:13px; cursor:pointer}
+    .pages button[aria-pressed=true] {border-color:#22d3ee; color:#a5f3fc; background:#083344}
+    .pages button:focus-visible {outline:2px solid white; outline-offset:2px}
+    .panel[hidden] {display:none}
+    .diagram-container:focus-visible {outline:1px solid #22d3ee}
+    @media(max-width:760px) {body{padding:14px} h1{font-size:1.14rem} .subtitle{margin-left:0} .diagram-container{padding:8px} .pages button{font-size:12px}}
+    @media print {
+      @page {size:A4 landscape; margin:9mm}
+      * {print-color-adjust:exact; -webkit-print-color-adjust:exact}
+      body {padding:10px 12px} .panel[hidden] {display:block} .pages, .footer {display:none}
+      .panel+.panel {break-before:page; padding-top:10px} .diagram-container {margin:0; padding:8px}
+      .diagram-container svg {max-height:114mm; min-width:0}
+      .card {padding:10px} .card li {font-size:11px} .header {margin:0 0 8px}
+      .subtitle {font-size:12px} .diagram-container h2 {padding:3px 8px 6px}
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="report-container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>openGym Lab · Пульс по Bluetooth LE</h1>
+        <div class="toolbar">
+          <div class="toolbar-actions">
+            <button onclick="copyAsImage(this)">Копировать</button>
+            <button onclick="downloadPNG(this)">🖼️ PNG</button>
+            <button onclick="downloadPDF(this)">📄 PDF</button>
+          </div>
+          <button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" title="Экспорт" aria-label="Экспорт">⋯</button>
+        </div>
+      </div>
+      <p class="subtitle">Проект интеграции Android. На этапе 0 готова изолированная сборка. Запись с датчика ещё не реализована.</p>
+    </div>
+
+    <nav class="pages" aria-label="Схемы">
+    <button aria-controls="view1" aria-pressed="true">Поток данных</button>
+    <button aria-controls="view2" aria-pressed="false">Состояния записи</button>
+    <button aria-pressed="false">Обе схемы</button>
+    </nav><section class="panel" id="view1">
+    <div class="diagram-container" tabindex="0">
+      <h2>01 / Кто продолжает запись при блокировке экрана</h2>
+      <svg viewBox="0 0 1080 496" role="img" aria-labelledby="title1 desc1" xmlns="http://www.w3.org/2000/svg">
+      <title id="title1">01 / Кто продолжает запись при блокировке экрана</title><desc id="desc1">Плагин передаёт команды сервису. Сервис получает уведомления от датчика, записывает их в SQLite и передаёт краткие обновления интерфейсу. Экспорт запускает пользователь.</desc>
+      <defs>
+        <marker id="arr1" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polygon points="0 0,8 3.5,0 7" fill="#94a3b8"/></marker>
+        <pattern id="grid1" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0 H0 V40" fill="none" stroke="#1e293b" stroke-width="0.7"/></pattern>
+      </defs>
+      <rect width="1080" height="496" fill="#020617"/><rect width="1080" height="496" fill="url(#grid1)"/>
+      <rect x="15" y="13" width="1048" height="129" rx="9" fill="none" stroke="#22d3ee" stroke-dasharray="6 5"/><text x="31" y="35" fill="#22d3ee" font-size="12" font-weight="600" text-anchor="start">ИНТЕРФЕЙС  /  WEBVIEW</text>
+<rect x="15" y="175" width="760" height="269" rx="9" fill="none" stroke="#34d399" stroke-dasharray="6 5"/><text x="31" y="197" fill="#34d399" font-size="12" font-weight="600" text-anchor="start">НАТИВНЫЙ МОДУЛЬ  /  ANDROID</text>
+<rect x="805" y="306" width="258" height="138" rx="9" fill="none" stroke="#a78bfa" stroke-dasharray="6 5"/><text x="821" y="328" fill="#a78bfa" font-size="12" font-weight="600" text-anchor="start">ВЫВОД ПО ЗАПРОСУ</text>
+<path d="M269 88 H415" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr1)"/><text x="343" y="77" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">1  старт / стоп</text>
+<path d="M521 125 V215" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr1)"/><text x="589" y="169" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">2  команда</text>
+<path d="M633 88 H817" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr1)"/><text x="725" y="77" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">6  статус и BPM</text>
+<path d="M819 252 H634" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr1)"/><text x="725" y="241" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">3  GATT</text>
+<path d="M415 252 H269" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr1)"/><text x="341" y="241" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">4  байты</text>
+<path d="M157 289 V348" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr1)"/><text x="222" y="322" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">5  транзакция</text>
+<path d="M269 386 H415" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr1)"/><text x="341" y="375" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">7  выборка</text>
+<path d="M633 386 H817" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr1)"/><text x="725" y="375" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">8  файл</text>
+<path d="M442 215 V163 H472 V125" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr1)"/><text x="368" y="158" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">BPM после записи</text>
+<rect x="43" y="51" width="226" height="74" rx="9" fill="#0f172a" />
+<rect x="43" y="51" width="226" height="74" rx="9" fill="#083344" fill-opacity=".44" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="156.0" y="81" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Тренировка</text>
+<text x="156.0" y="104" fill="#22d3ee" font-size="12" font-weight="400" text-anchor="middle">Zustand · wid / sid</text>
+<rect x="415" y="51" width="218" height="74" rx="9" fill="#0f172a" />
+<rect x="415" y="51" width="218" height="74" rx="9" fill="#083344" fill-opacity=".44" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="524.0" y="81" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Capacitor</text>
+<text x="524.0" y="104" fill="#22d3ee" font-size="12" font-weight="400" text-anchor="middle">команды и снимок</text>
+<rect x="817" y="51" width="227" height="74" rx="9" fill="#0f172a" />
+<rect x="817" y="51" width="227" height="74" rx="9" fill="#083344" fill-opacity=".44" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="930.5" y="81" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Экран тренировки</text>
+<text x="930.5" y="104" fill="#22d3ee" font-size="12" font-weight="400" text-anchor="middle">пульс · контакт · сбой</text>
+<rect x="43" y="215" width="226" height="74" rx="9" fill="#0f172a" />
+<rect x="43" y="215" width="226" height="74" rx="9" fill="#064e3b" fill-opacity=".44" stroke="#34d399" stroke-width="1.5"/>
+<text x="156.0" y="245" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">HRS-декодер</text>
+<text x="156.0" y="268" fill="#34d399" font-size="12" font-weight="400" text-anchor="middle">порядок RR · флаги</text>
+<rect x="415" y="215" width="218" height="74" rx="9" fill="#0f172a" />
+<rect x="415" y="215" width="218" height="74" rx="9" fill="#064e3b" fill-opacity=".44" stroke="#34d399" stroke-width="1.5"/>
+<text x="524.0" y="245" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Сервис записи</text>
+<text x="524.0" y="268" fill="#34d399" font-size="12" font-weight="400" text-anchor="middle">FGS · connectedDevice</text>
+<rect x="817" y="215" width="227" height="74" rx="9" fill="#0f172a" />
+<rect x="817" y="215" width="227" height="74" rx="9" fill="#1e293b" fill-opacity=".44" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="930.5" y="245" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">BLE-пульсометр</text>
+<text x="930.5" y="268" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="middle">0x2A37  +  0x2A19</text>
+<rect x="43" y="348" width="226" height="74" rx="9" fill="#0f172a" />
+<rect x="43" y="348" width="226" height="74" rx="9" fill="#4c1d95" fill-opacity=".44" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="156.0" y="378" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">SQLite</text>
+<text x="156.0" y="401" fill="#a78bfa" font-size="12" font-weight="400" text-anchor="middle">noBackupFilesDir</text>
+<rect x="415" y="348" width="218" height="74" rx="9" fill="#0f172a" />
+<rect x="415" y="348" width="218" height="74" rx="9" fill="#064e3b" fill-opacity=".44" stroke="#34d399" stroke-width="1.5"/>
+<text x="524.0" y="378" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Анализ качества</text>
+<text x="524.0" y="401" fill="#34d399" font-size="12" font-weight="400" text-anchor="middle">HRR · RMSSD · SDNN</text>
+<rect x="824" y="348" width="220" height="74" rx="9" fill="#0f172a" />
+<rect x="824" y="348" width="220" height="74" rx="9" fill="#4c1d95" fill-opacity=".44" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="934.0" y="378" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Экспорт</text>
+<text x="934.0" y="401" fill="#a78bfa" font-size="12" font-weight="400" text-anchor="middle">JSON или CSV</text>
+      <path d="M32 471 h58" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#arr1)"/>
+      <text x="105" y="475" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="start">Команда или запись</text>
+      <path d="M315 471 h58" stroke="#94a3b8" stroke-dasharray="6 4" stroke-width="1.6" marker-end="url(#arr1)"/>
+      <text x="389" y="475" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="start">Асинхронное событие или восстановление</text>
+      <text x="1048" y="475" fill="#22d3ee" font-size="12" font-weight="600" text-anchor="end">ANDROID  ·  OFFLINE</text>
+      </svg>
+    </div>
+    <div class="cards"><div class="card"><div class="card-header"><div class="card-dot cyan"></div><h3>Связь с тренировкой</h3></div><ul><li>Приложение передаёт идентификатор тренировки и события подходов. Подписка на BPM нужна только для экрана.</li></ul></div><div class="card"><div class="card-header"><div class="card-dot emerald"></div><h3>Независимая запись</h3></div><ul><li>Сервис владеет GATT и пишет исходные пакеты. После перезапуска интерфейс получает снимок состояния и догружает события.</li></ul></div><div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>Граница данных</h3></div><ul><li>Сырые RR остаются в закрытом хранилище Lab. В Health Connect, профиль и резервные копии они автоматически не попадают.</li></ul></div></div>
+    </section><section class="panel" id="view2">
+    <div class="diagram-container" tabindex="0">
+      <h2>02 / Что происходит при потере контакта и разрыве связи</h2>
+      <svg viewBox="0 0 1080 496" role="img" aria-labelledby="title2 desc2" xmlns="http://www.w3.org/2000/svg">
+      <title id="title2">02 / Что происходит при потере контакта и разрыве связи</title><desc id="desc2">Потеря контакта делает интервал непригодным для анализа. Разрыв GATT запускает ограниченные повторные подключения. Завершение возможно из любого состояния.</desc>
+      <defs>
+        <marker id="arr2" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polygon points="0 0,8 3.5,0 7" fill="#94a3b8"/></marker>
+        <pattern id="grid2" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0 H0 V40" fill="none" stroke="#1e293b" stroke-width="0.7"/></pattern>
+      </defs>
+      <rect width="1080" height="496" fill="#020617"/><rect width="1080" height="496" fill="url(#grid2)"/>
+      <rect x="15" y="13" width="1048" height="431" rx="9" fill="none" stroke="#64748b" stroke-dasharray="6 5"/><text x="31" y="35" fill="#64748b" font-size="12" font-weight="600" text-anchor="start">ОДНА ТРЕНИРОВКА  /  СЕССИЯ С НЕИЗМЕННЫМ ID</text>
+<path d="M265 88 H417" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr2)"/><text x="341" y="77" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">1  старт</text>
+<path d="M642 88 H818" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr2)"/><text x="730" y="77" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">2  CCCD готов</text>
+<path d="M862 125 V216" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr2)"/><text x="794" y="176" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">3  нет контакта</text>
+<path d="M1019 216 V125" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr2)"/><text x="941" y="174" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">4  снова есть</text>
+<path d="M818 105 H704 V231 H642" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr2)"/><text x="749" y="196" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">5  обрыв</text>
+<path d="M818 270 H642" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr2)"/><text x="757" y="289" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">5  обрыв</text>
+<path d="M526 216 V125" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="6 4" marker-end="url(#arr2)"/><text x="578" y="176" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">6  повтор</text>
+<path d="M417 252 H265" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr2)"/><text x="341" y="241" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">7  лимит</text>
+<path d="M151 289 V346" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr2)"/><text x="202" y="322" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">завершить</text>
+<path d="M265 383 H417" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr2)"/><text x="341" y="372" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">8  сохранить</text>
+<path d="M642 383 H818" fill="none" stroke="#94a3b8" stroke-width="1.65" stroke-dasharray="none" marker-end="url(#arr2)"/><text x="730" y="372" fill="#cbd5e1" font-size="12" font-weight="400" text-anchor="middle">9  закрыть</text>
+<rect x="40" y="51" width="225" height="74" rx="9" fill="#0f172a" />
+<rect x="40" y="51" width="225" height="74" rx="9" fill="#1e293b" fill-opacity=".44" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="152.5" y="81" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Ожидание</text>
+<text x="152.5" y="104" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="middle">выбор датчика · доступ</text>
+<rect x="417" y="51" width="225" height="74" rx="9" fill="#0f172a" />
+<rect x="417" y="51" width="225" height="74" rx="9" fill="#064e3b" fill-opacity=".44" stroke="#34d399" stroke-width="1.5"/>
+<text x="529.5" y="81" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Подключение</text>
+<text x="529.5" y="104" fill="#34d399" font-size="12" font-weight="400" text-anchor="middle">GATT · проверка HRS</text>
+<rect x="818" y="51" width="224" height="74" rx="9" fill="#0f172a" />
+<rect x="818" y="51" width="224" height="74" rx="9" fill="#064e3b" fill-opacity=".44" stroke="#34d399" stroke-width="1.5"/>
+<text x="930.0" y="81" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Запись</text>
+<text x="930.0" y="104" fill="#34d399" font-size="12" font-weight="400" text-anchor="middle">данные и время приёма</text>
+<rect x="818" y="216" width="224" height="74" rx="9" fill="#0f172a" />
+<rect x="818" y="216" width="224" height="74" rx="9" fill="#881337" fill-opacity=".44" stroke="#fb7185" stroke-width="1.5"/>
+<text x="930.0" y="246" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Контакт потерян</text>
+<text x="930.0" y="269" fill="#fb7185" font-size="12" font-weight="400" text-anchor="middle">пакеты есть · HRV нет</text>
+<rect x="417" y="216" width="225" height="74" rx="9" fill="#0f172a" />
+<rect x="417" y="216" width="225" height="74" rx="9" fill="#881337" fill-opacity=".44" stroke="#fb7185" stroke-width="1.5"/>
+<text x="529.5" y="246" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Разрыв связи</text>
+<text x="529.5" y="269" fill="#fb7185" font-size="12" font-weight="400" text-anchor="middle">новое поколение GATT</text>
+<rect x="40" y="216" width="225" height="74" rx="9" fill="#0f172a" />
+<rect x="40" y="216" width="225" height="74" rx="9" fill="#9a3412" fill-opacity=".44" stroke="#fb923c" stroke-width="1.5"/>
+<text x="152.5" y="246" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Без датчика</text>
+<text x="152.5" y="269" fill="#fb923c" font-size="12" font-weight="400" text-anchor="middle">дневник работает</text>
+<rect x="40" y="346" width="225" height="74" rx="9" fill="#0f172a" />
+<rect x="40" y="346" width="225" height="74" rx="9" fill="#083344" fill-opacity=".44" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="152.5" y="376" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Стоп из любой фазы</text>
+<text x="152.5" y="399" fill="#22d3ee" font-size="12" font-weight="400" text-anchor="middle">финиш · отмена · стоп</text>
+<rect x="417" y="346" width="225" height="74" rx="9" fill="#0f172a" />
+<rect x="417" y="346" width="225" height="74" rx="9" fill="#4c1d95" fill-opacity=".44" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="529.5" y="376" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Фиксация</text>
+<text x="529.5" y="399" fill="#a78bfa" font-size="12" font-weight="400" text-anchor="middle">последний seq · причина</text>
+<rect x="818" y="346" width="224" height="74" rx="9" fill="#0f172a" />
+<rect x="818" y="346" width="224" height="74" rx="9" fill="#1e293b" fill-opacity=".44" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="930.0" y="376" fill="#f8fafc" font-size="15" font-weight="700" text-anchor="middle">Завершено</text>
+<text x="930.0" y="399" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="middle">GATT закрыт · FGS снят</text>
+      <path d="M32 471 h58" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#arr2)"/>
+      <text x="105" y="475" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="start">Команда или запись</text>
+      <path d="M315 471 h58" stroke="#94a3b8" stroke-dasharray="6 4" stroke-width="1.6" marker-end="url(#arr2)"/>
+      <text x="389" y="475" fill="#94a3b8" font-size="12" font-weight="400" text-anchor="start">Асинхронное событие или восстановление</text>
+      <text x="1048" y="475" fill="#22d3ee" font-size="12" font-weight="600" text-anchor="end">ANDROID  ·  OFFLINE</text>
+      </svg>
+    </div>
+    <div class="cards"><div class="card"><div class="card-header"><div class="card-dot rose"></div><h3>Контакт и соединение</h3></div><ul><li>При плохом контакте сохраняем пакеты с флагом качества. GATT не перезапускаем. После возврата заново проверяем RR.</li></ul></div><div class="card"><div class="card-header"><div class="card-dot amber"></div><h3>Повторное подключение</h3></div><ul><li>Только для активной сессии и выбранного датчика. Ограничиваем попытки. Старые ответы отбрасываем по поколению GATT.</li></ul></div><div class="card"><div class="card-header"><div class="card-dot violet"></div><h3>Завершение</h3></div><ul><li>Стоп отменяет таймеры и новые подключения из любой фазы. Если отдыха для HRR120 не хватило, результат остаётся пустым.</li></ul></div></div>
+    </section><p class="footer">Проект BLE · openGym Lab · Этап 0<br>Просмотр работает без сети. Для экспорта через меню нужны библиотеки с CDN. Обе схемы можно сохранить через печать браузера.</p>
+  </div>
+  <script>
+    const buttons = document.querySelectorAll('.pages button')
+    function selectView(index) {
+      buttons.forEach((button, n) => button.setAttribute('aria-pressed', String(n === index)))
+      document.querySelectorAll('.panel').forEach((panel,n) => { panel.hidden = index !== 2 && n !== index })
+    }
+    buttons.forEach((b, index) => b.addEventListener('click', () => selectView(index)))
+    selectView(0)
+  </script>
+  <script>
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = 'Скопировано';
+      } catch (e) {
+        btn.textContent = 'Ошибка';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const link = document.createElement('a');
+        link.download = 'openGym-Lab.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = 'Готово';
+      } catch (e) {
+        btn.textContent = 'Ошибка';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#020617', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('openGym-Lab.pdf');
+        btn.textContent = 'Готово';
+      } catch (e) {
+        btn.textContent = 'Ошибка';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>
+</body>
+</html>

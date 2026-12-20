@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "units": { "rr": "1/1024 s", "time": "ms since synthetic start", "bpm": "beats/min" },
+  "measurement": [
+    { "id": "bpm-only", "hex": "00 48", "bpm": 72, "contact": null, "rr": [] },
+    { "id": "unsupported-status-bit", "hex": "02 49", "bpm": 73, "contact": null, "rr": [] },
+    { "id": "wide-bpm", "hex": "01 02 01", "bpm": 258, "contact": null, "rr": [] },
+    { "id": "energy-no-rr", "hex": "0E 48 34 12", "bpm": 72, "energyKj": 4660, "contact": true, "rr": [] },
+    { "id": "wide-with-energy", "hex": "1F 2C 01 34 12 C0 00 00 01", "bpm": 300, "energyKj": 4660, "contact": true, "rr": [192, 256] },
+    { "id": "three-in-order", "hex": "10 B4 50 01 51 01 52 01", "bpm": 180, "contact": null, "rr": [336, 337, 338] },
+    { "id": "zero-is-raw", "hex": "16 00 00 00", "bpm": 0, "contact": true, "rr": [0] },
+    { "id": "before", "hex": "16 60 80 02 80 02", "bpm": 96, "contact": true, "rr": [640, 640] },
+    { "id": "lost-with-rr", "hex": "14 60 80 02 7F 02", "bpm": 96, "contact": false, "rr": [640, 639] },
+    { "id": "lost-no-rr", "hex": "04 60", "bpm": 96, "contact": false, "rr": [] },
+    { "id": "contact-no-rr", "hex": "06 60", "bpm": 96, "contact": true, "rr": [] },
+    { "id": "reacquire", "hex": "16 60 40 06", "bpm": 96, "contact": true, "rr": [1600] },
+    { "id": "settle", "hex": "16 60 80 02", "bpm": 96, "contact": true, "rr": [640] }
+  ],
+  "malformedMeasurement": [
+    { "hex": "", "error": "missing_flags" },
+    { "hex": "00", "error": "short_bpm" },
+    { "hex": "01 20", "error": "short_bpm" },
+    { "hex": "08 40 01", "error": "short_energy" },
+    { "hex": "10 40", "error": "empty_rr" },
+    { "hex": "10 40 AB 03 FF", "error": "odd_rr" },
+    { "hex": "00 40 01 00", "error": "trailing_bytes" }
+  ],
+  "battery": [
+    { "hex": "00", "percent": 0 },
+    { "hex": "64", "percent": 100 },
+    { "hex": "65", "error": "out_of_range" },
+    { "hex": "2A 00", "error": "wrong_length" }
+  ],
+  "replay": [
+    { "t": 0, "measurement": "before" },
+    { "t": 1000, "measurement": "lost-with-rr" },
+    { "t": 1000, "batteryHex": "2A" },
+    { "t": 2000, "measurement": "lost-no-rr" },
+    { "t": 3000, "measurement": "contact-no-rr" },
+    { "t": 4000, "measurement": "lost-no-rr" },
+    { "t": 5000, "measurement": "reacquire" },
+    { "t": 6000, "measurement": "settle" },
+    { "t": 7000, "measurement": "settle" }
+  ],
+  "replayExpected": { "events": 9, "measurements": 8, "rawRr": 7, "contactLostRr": 2, "contactOnlySegments": [2, 3] },
+  "mathOnly": {
+    "nnTicks": [1024, 1088, 1024, 1056],
+    "rmssdMs": 54.126588, "sampleSdnnMs": 29.919597, "pnn50Percent": 66.666667,
+    "strictThresholdMs": [750, 800, 851], "strictPnn50Percent": 50
+  }
+}
