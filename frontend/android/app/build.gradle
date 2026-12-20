@@ -43,6 +43,15 @@ android {
             // overlay in src/debug/res. The release build (the "real" app) is untouched.
             applicationIdSuffix ".test"
         }
+        // Installable Lab uses the same private signing identity as the first local APK.
+        // The WebView and the process must not be debuggable on a person's phone.
+        lab {
+            initWith release
+            applicationIdSuffix ".lab"
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            debuggable false
+        }
     }
     // Library files the app never reads at runtime. DebugProbesKt.bin is the coroutines debug
     // agent's JVM class (Android runs dex, never a loose .class); the *.version stamps are build
@@ -108,6 +117,8 @@ android {
         play.java.srcDirs += ['src/gms/java', 'src/ciq/java']
         // openGym Offline answers "no watch, no Garmin, no packs, no updater" like F-Droid.
         offline.java.srcDirs += ['src/fdroid/java']
+        offlineDebug {}
+        offlineLab { setRoot('src/offlineDebug') }
     }
     // Plan B for Google Play's background-location review (docs/APP_STORES.md): with
     // -PplayWithoutBackgroundLocation the Play build leaves out ACCESS_BACKGROUND_LOCATION, so no
@@ -124,6 +135,8 @@ repositories {
     }
 }
 
+// The Android plugin creates combined flavor + build type configurations after evaluation.
+configurations.maybeCreate("offlineDebugImplementation")
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -147,6 +160,8 @@ dependencies {
     sideloadImplementation "com.garmin.connectiq:ciq-companion-app-sdk:$connectIqMobileSdkVersion@aar"
     playImplementation "com.garmin.connectiq:ciq-companion-app-sdk:$connectIqMobileSdkVersion@aar"
     implementation project(':capacitor-android')
+    offlineDebugImplementation project(':telemetry')
+    labImplementation project(':telemetry')
     testImplementation "junit:junit:$junitVersion"
     // The real org.json for the JVM tests (WidgetContentTest): android.jar only has stubs of it.
     testImplementation "org.json:json:20240303"
@@ -161,6 +176,15 @@ apply from: 'capacitor.build.gradle'
 // 2.4 MB. Capacitor's own keep rules cover the plugins. The other channels stay unshrunk until
 // their Play services, ML Kit and Garmin parts have been tried with it.
 androidComponents {
+    beforeVariants(selector().withBuildType("lab")) { v ->
+        v.enable = v.flavorName == "offline"
+    }
+    onVariants(selector().withBuildType("lab")) { variant ->
+        variant.outputs.each { output ->
+            output.versionCode.set(20060)
+            output.versionName.set("1.4.7-lab.1")
+        }
+    }
     // Keep Lab separate from both the published apps and upstream's .test builds.
     onVariants(selector().withName("offlineDebug")) { variant ->
         variant.applicationId.set("ch.duartesantos.opengym.offline.lab")
@@ -201,7 +225,24 @@ def fdroidPluginList = tasks.register('fdroidCapacitorPlugins') {
 }
 android.sourceSets.fdroid.assets.srcDir(fdroidAssetsDir)
 android.sourceSets.offline.assets.srcDir(fdroidAssetsDir)
+// Register the local Capacitor bridge only in the two Lab variants.
+def labAssetsDir = layout.buildDirectory.dir('generated/lab-assets')
+def labPluginList = tasks.register('labCapacitorPlugins') {
+    dependsOn fdroidPluginList
+    inputs.dir(fdroidAssetsDir)
+    outputs.dir(labAssetsDir)
+    doLast {
+        def plugins = new groovy.json.JsonSlurper().parse(new File(fdroidAssetsDir.get().asFile, 'capacitor.plugins.json'))
+        plugins.add([pkg: 'opengym-lab', classpath: 'ch.duartesantos.opengym.ble.LabHeartRatePlugin'])
+        def target = labAssetsDir.get().asFile
+        target.mkdirs()
+        new File(target, 'capacitor.plugins.json').text = groovy.json.JsonOutput.toJson(plugins) + '\n'
+    }
+}
+android.sourceSets.offlineDebug.assets.srcDir(labAssetsDir)
+android.sourceSets.offlineLab.assets.srcDir(labAssetsDir)
 tasks.configureEach { t ->
+    if (t.name ==~ /(merge|generate)Offline(Debug|Lab)Assets|lint\w*Offline(Debug|Lab)|.*Offline(Debug|Lab).*Lint\w*/) t.dependsOn labPluginList
     if (t.name ==~ /(merge|generate)(Fdroid|Offline)\w*Assets|lintVitalAnalyze(Fdroid|Offline)\w*|.*(Fdroid|Offline)\w*Lint\w*/) t.dependsOn fdroidPluginList
 }
 

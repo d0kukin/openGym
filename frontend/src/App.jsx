@@ -35,6 +35,7 @@ import { EXIDX } from './lib/exercises.ts'
 import { readWatchPrefs, readWatchStatus } from './lib/watch-settings.js'
 import { startWatchRelay } from './lib/watch-relay.js'
 import { startPhoneWorkout, setSessionDeadline } from './lib/phone-workout.js'
+import { connectLabHeartRate } from './lab/entry.jsx'
 import { stampWorkout } from './lib/sync-merge.ts'
 import { logWeighIn } from './lib/bodyweight.js'
 import { startWidgetSync } from './lib/widgets.js'
@@ -512,6 +513,7 @@ export default function App() {
   const boot = useStore(s => s.boot)
   const ready = useStore(s => s.ready)
   useEffect(() => { boot() }, [boot])
+  useEffect(() => { if (MOBILE && ready) return connectLabHeartRate(useStore, useUI) }, [ready])
   useEffect(() => { prefetchViews() }, [])
   // Android system back — sheet, then page, then press-again-to-exit (see lib/back.js)
   useEffect(() => {

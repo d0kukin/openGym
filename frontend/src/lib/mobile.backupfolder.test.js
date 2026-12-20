@@ -50,6 +50,25 @@ beforeEach(() => {
 })
 
 describe('with no folder chosen', () => {
+  it('keeps Lab copies separate even after losing permission to a chosen folder', async () => {
+    vi.stubGlobal('Capacitor', { isPluginAvailable: name => name === 'LabHeartRate' })
+    vi.resetModules()
+    try {
+      const lab = await import('./mobile.js')
+      await lab.writeAutoBackup({ n: 1 })
+      expect(JSON.parse(h.files.get('DOCUMENTS/openGym Lab/' + today))).toEqual({ n: 1 })
+      h.picked = { uri: SYNC, label: 'Sync' }
+      await lab.chooseBackupFolder()
+      h.held = false
+      await lab.writeAutoBackup({ n: 2 })
+      expect(JSON.parse(h.files.get('DOCUMENTS/openGym Lab/' + today))).toEqual({ n: 2 })
+      expect(h.files.has('DOCUMENTS/openGym/' + today)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
+  })
+
   it('writes to Documents/openGym exactly as before and never asks the plugin to write', async () => {
     await writeAutoBackup({ n: 1 })
     expect(JSON.parse(h.files.get('DOCUMENTS/openGym/' + today))).toEqual({ n: 1 })

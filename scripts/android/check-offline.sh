@@ -21,7 +21,7 @@ fail=0
 # own code has none, so one showing up means a dependency pulled it in.
 NET='gms|firebase|mlkit|datatransport|com\.google\.android\.play|play-services|odml|connectiq|com\.garmin|okhttp|retrofit|cronet|volley|ktor|grpc'
 if [ -z "${CHECK_OFFLINE_SKIP_GRADLE:-}" ]; then
-  for conf in offlineDebugRuntimeClasspath offlineReleaseRuntimeClasspath; do
+  for conf in offlineDebugRuntimeClasspath offlineReleaseRuntimeClasspath offlineLabRuntimeClasspath; do
     deps=$(./gradlew -q --console=plain :app:dependencies --configuration "$conf")
     bad=$(printf '%s\n' "$deps" | grep -E -- '--- ' | grep -iE "$NET" || true)
     if [ -n "$bad" ]; then

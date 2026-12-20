@@ -1,6 +1,7 @@
 # openGym Lab для Android
 
-Этап 0 готовит изолированную сборку и тестовый стенд. В этом APK ещё нет BLE, записи RR и расчёта HRV.
+[**Установка и проверка ремня**](LAB_TEST.md) · [**Выпуски Lab**](https://github.com/d0kukin/openGym/releases)
+
 [Архитектура и план проверки](ble-heart-rate.md) · [Две схемы для браузера](ble-architecture.html) · [Синтетические данные](ble-fixtures.json)
 
 ## Какую сборку устанавливать
@@ -9,29 +10,30 @@
 |---|---|---|
 | Официальный Standard, Plus, HD | `ch.duartesantos.opengym` | Основной дневник |
 | Исходный `sideloadDebug` | `ch.duartesantos.opengym.test` | Контрольная сборка с тестовым приёмником. Оставить на стенде |
-| **openGym Lab**, `offlineDebug` | `ch.duartesantos.opengym.offline.lab` | Локальные тестовые тренировки |
+| **openGym Lab**, `offlineLab` | `ch.duartesantos.opengym.offline.lab` | Сборка для телефона, отладка выключена |
+| `offlineDebug` | `ch.duartesantos.opengym.offline.lab` | Стенд разработчика, тот же пакет |
 | Исходный `offlineRelease` | `ch.duartesantos.opengym.offline` | Отдельная редакция upstream |
 
-Установить только проверенный `openGym-Lab-1.4.7-debug.apk`. Проверить SHA-256 по файлу рядом с APK.
-При первом запуске выбрать локальный режим, использовать вымышленные данные. Официальный дневник
-оставить установленным. Если установщик предлагает заменить **openGym** или удалить данные, прервать.
-Внутри интерфейса остаётся оформление upstream, на рабочем столе и в системных диалогах имя **openGym Lab**.
+Установочный файл выпуска — **openGym-Lab.apk**. Для версии 1.4.7-lab.1 используется
+`versionCode=20060`. Сборка совместима с тестовой Lab на базе 1.4.7 (20059), подписанной
+тем же локальным ключом. При первой локальной сборке Gradle создаёт собственный ключ
+для конфигурации `signingConfigs.debug`. Для обновлений на том же телефоне сохраните этот
+ключ в закрытом хранилище и увеличивайте versionCode. Файл ключа не включайте в Git или в выпуск.
+Сборка из другого окружения с другим ключом не обновит установленную Lab.
 
-Для обновления Lab сохранять тот же ID и локальный ключ подписи. Смена ключа потребует отдельной
-миграции. Не удалять старое приложение ради исправления ошибки подписи. APK отладочный, поэтому
-не использовать Lab как единственный экземпляр реального дневника и не давать чужому компьютеру
-доступ по ADB. Если обновление устанавливается по USB, явно выбрать серийный номер устройства.
+Проверка и установка с компьютера, если телефон подключён по USB и доступен в ADB.
 
 ```sh
-sha256sum -c openGym-Lab-1.4.7-debug.apk.sha256
-adb -s "$SERIAL" install -r openGym-Lab-1.4.7-debug.apk
+sha256sum -c openGym-Lab.apk.sha256
+apksigner verify --print-certs openGym-Lab.apk
+adb -s "$SERIAL" install -r openGym-Lab.apk
 adb -s "$SERIAL" shell pm list packages -U ch.duartesantos.opengym
 ```
 
 ## Границы изоляции
 
-- Пакет определён только для `offlineDebug` в [app/build.gradle](../../frontend/android/app/build.gradle).
-  Сохраняются Java namespace, идентификаторы релизов и другие debug-варианты. Установки получают
+- Пакет определён для `offlineLab` и `offlineDebug` в [app/build.gradle](../../frontend/android/app/build.gradle).
+  Сохраняются Java namespace и идентификаторы других редакций. Установки получают
   разные UID, закрытые каталоги, WebView localStorage, ключи и провайдеры файлов.
 - [Наложение ресурсов и манифеста](../../frontend/android/app/src/offlineDebug/) задаёт имя,
   отключает автоматические системные копии через `allowBackup`, обработчики внешних ссылок,
@@ -44,7 +46,7 @@ adb -s "$SERIAL" shell pm list packages -U ch.duartesantos.opengym
 - Автокопии дневника по умолчанию выключены. Оставить их выключенными или выбрать отдельную
   папку для тестов. Для явно выбранной через системный диалог папки Android (SAF) Lab пишет и
   удаляет только имена `lab-opengym-backup-YYYY-MM-DD.json` и их штатные числовые варианты.
-  Общий путь по умолчанию `Documents/openGym` и ручной экспорт сохраняют поведение upstream.
+  Путь по умолчанию и при отзыве разрешения — `Documents/openGym Lab`. Ручной экспорт сохраняет поведение upstream.
   Не направлять ручной экспорт в рабочий архив. Выбранный в системном диалоге провайдер
   может синхронизировать файлы самостоятельно. Это отдельный канал передачи данных.
 - Сырые логи nRF, дампы, данные тренировок и ключи хранятся вне репозитория. В `.gitignore`
@@ -54,7 +56,7 @@ adb -s "$SERIAL" shell pm list packages -U ch.duartesantos.opengym
 
 База — [1160bc003](https://github.com/DuarteSantos8/openGym/commit/1160bc003c7f568482331a089dcba18e6a472036).
 От [v1.4.7](https://github.com/DuarteSantos8/openGym/releases/tag/v1.4.7) отличается только
-`kubernetes/deployment.yaml`. Работать в полном клоне. Нужны bash, git, JDK 21, curl, tar, xz,
+`kubernetes/deployment.yaml`. Работать в полном клоне. Нужны bash, git, JDK 21, curl, tar, xz, awk,
 unzip, coreutils, grep, sed и доступ к публичным репозиториям зависимостей. Сервер приложения не нужен.
 Проверено на Ubuntu 24.04 с OpenJDK 21.0.13.1, Node 22.24.0, npm 10.9.9, Android CLI tools 19.0,
 API 36 rev. 2, Build Tools 35.0.0, platform-tools 37.0.3, Gradle 8.14.3, AGP 8.13.0.
@@ -77,7 +79,7 @@ source "$LAB_HOME/env.sh"
 
 ```bash
 scripts/android/build-lab.sh
-apk=frontend/android/app/build/outputs/apk/offline/debug/app-offline-debug.apk
+apk=frontend/android/app/build/outputs/apk/offline/lab/app-offline-lab.apk
 scripts/android/check-lab.sh "$apk"
 bash scripts/android/check-offline.sh "$apk"
 (cd frontend && npm run typecheck && npm test)
@@ -109,7 +111,7 @@ git status --short
 1. Сохранить текущий SHA и рабочий APK. Выполнить `git fetch upstream main`, изучить изменения
    в мобильной сборке, BackupFolderPlugin, хранении, обработчиках тренировок и тестах. Обновиться
    в отдельной локальной ветке и проверить результат до слияния. Для upstream отключена отправка.
-2. Проверить `offlineDebug`, обе release-конфигурации и `sideloadDebug`. Проверка Lab должна
+2. Проверить `offlineLab`, `offlineDebug`, обе release-конфигурации и `sideloadDebug`. Проверка Lab должна
    отклонить контрольный APK. Проверить отсутствие разрешений на сеть и запись в Health Connect,
    чужих provider authorities и обработчиков `opengym://`.
 3. На пустом эмуляторе установить официальный APK и Lab. Сверить UID, открыть оба приложения.

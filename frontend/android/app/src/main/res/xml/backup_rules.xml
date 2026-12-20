@@ -15,4 +15,5 @@
     <exclude domain="file" path="opengym-health.json" />
     <exclude domain="file" path="opengym-health.next.json" />
     <exclude domain="sharedpref" path="opengym_gym_reminder.xml" />
+    <exclude domain="sharedpref" path="lab-sensor.xml" />
 </full-backup-content>

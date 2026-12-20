@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build only the standalone, debug-signed phone app. See docs/dev/OPEN_GYM_LAB.md.
+# Build the standalone, non-debuggable phone app. See docs/dev/OPEN_GYM_LAB.md.
 set -euo pipefail
 umask 077
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -20,7 +20,8 @@ echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  android/
 npm ci --no-audit --no-fund
 npm run build:mobile
 cd android
-./gradlew --no-daemon --max-workers=3 :app:testOfflineDebugUnitTest :app:assembleOfflineDebug
-apk="$PWD/app/build/outputs/apk/offline/debug/app-offline-debug.apk"
+./gradlew --no-daemon --max-workers=3 :telemetry:test :app:testOfflineDebugUnitTest \
+    :app:testOfflineLabUnitTest :app:assembleOfflineLab
+apk="$PWD/app/build/outputs/apk/offline/lab/app-offline-lab.apk"
 "$root/scripts/android/check-lab.sh" "$apk"
 sha256sum "$apk"

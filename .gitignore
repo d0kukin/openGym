@@ -11,6 +11,8 @@ data/
 
 # Lab captures, exports, device traces and signing material stay local.
 /.lab-private/
+openGym-Lab-*.json
+openGym-Lab-*.zip
 *Log-????-??-??-*.txt
 *.jks
 *.keystore

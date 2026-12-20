@@ -1,0 +1,14 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.json:json:20240303"
+}
+
+// Read the very same synthetic packets that the Lab documentation describes.
+sourceSets.test.resources {
+    srcDir '../../../docs/dev'
+    include 'ble-fixtures.json'
+}

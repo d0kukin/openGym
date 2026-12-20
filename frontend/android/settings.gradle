@@ -1,4 +1,5 @@
 include ':app'
+include ':telemetry'
 // The Wear OS watch app (wear/, docs/WEAR_OS.md): its own APK/AAB, the phone's applicationId.
 // It talks to the phone through Google Play services, so F-Droid's build deletes the folder
 // before it starts (scripts/android/fdroid-prebuild.sh); the phone app builds the same without it.

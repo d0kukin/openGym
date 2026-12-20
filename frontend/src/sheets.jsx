@@ -7,6 +7,7 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from
 import { useStore } from './store/useStore.js'
 import { exView, exUnitPin, exUnitOf, exUnitTag, withExUnit, profileUnit, viewTarget, storedTarget, storedBar, viewEntry, viewRow, shownWeight } from './lib/ex-unit.js'
 import { useUI } from './store/useUI.js'
+import { newLabWorkout } from './lab/entry.jsx'
 import { weighInOff } from './lib/weigh-in-check.js'
 import { searchWithBrands } from './lib/brand-search.js'
 import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, byCategories, byEquipment, togglePick, smOf, warmSearch, similarExercises, exOr, isAssisted, betterWeight, beatsWeight, isCustomEx } from './lib/exercises.ts'
@@ -4411,6 +4412,7 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
     if (n) toast(lighter === 'load' ? t('Lighter day: 10% off the weights. Progression sits this one out.') : t('Lighter day: one set fewer per exercise. Progression sits this one out.'))
   }
   useUI.getState().stopRest()
+  if (!id && !start) newLabWorkout()
   navToWorkout()
   // Started inside a gym reminder place linked to an equipment profile: that gym's (#808).
   autoGymHere()
@@ -4437,6 +4439,7 @@ export function repeatWorkout(w, close) {
       }
     })
     useUI.getState().stopRest()
+    newLabWorkout()
     if (close) closeThenNav(close, '/workout'); else navToWorkout()
     autoGymHere()
     if (skipped) toast(tn('{0} exercise no longer exists and was left out.', '{0} exercises no longer exist and were left out.', skipped))
@@ -4464,6 +4467,7 @@ export function startBuiltSession(cfgs, name, close) {
       }
     })
     useUI.getState().stopRest()
+    newLabWorkout()
     if (close) closeThenNav(close, '/workout'); else navToWorkout()
     autoGymHere()
   }

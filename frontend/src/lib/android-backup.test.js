@@ -29,11 +29,18 @@ describe('Android backup rules', () => {
     // An <include> would turn either list into an allowlist and drop everything else.
     expect(legacy).not.toMatch(/<include/)
     expect(modern).not.toMatch(/<include/)
-    // Device transfer takes everything but the pairing, the gym reminder's places and the
-    // health file (with its next copy, #1694).
+    // Device transfer leaves out the pairing, places, the health file and its next copy,
+    // and the locally paired Lab sensor.
     const transfer = modern.match(/<device-transfer>([\s\S]*?)<\/device-transfer>/)?.[1] || ''
     expect(transfer).not.toMatch(EXCLUDE)
-    expect(transfer.match(/<exclude/g)).toHaveLength(4)
+    expect(transfer.match(/<exclude/g)).toHaveLength(5)
+  })
+
+  it('keeps the paired BLE address and auto-start preference off backup and transfer', () => {
+    const sensor = /<exclude\s+domain="sharedpref"\s+path="lab-sensor\.xml"\s*\/>/
+    expect(legacy).toMatch(sensor)
+    expect(modern.match(/<cloud-backup>([\s\S]*?)<\/cloud-backup>/)?.[1]).toMatch(sensor)
+    expect(modern.match(/<device-transfer>([\s\S]*?)<\/device-transfer>/)?.[1]).toMatch(sensor)
   })
 
   it('the gym reminder\'s places (#614) never leave the phone: out of every backup and transfer', () => {
