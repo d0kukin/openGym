@@ -9,7 +9,8 @@ import java.util.Arrays;
  * Memory grows with marked sets, not with the number of heartbeats.
  */
 public final class Signals {
-    public static final String FILTER = "lab-1";
+    public static final String FILTER = "lab-2";
+    public static final String LEGACY_FILTER = "lab-1";
     private static final long SECOND = 1_000_000_000L;
     private static final int RADIUS = 5;
 
@@ -55,8 +56,10 @@ public final class Signals {
     private long bpmSum, bpmCount;
     private Hrv run;
     private final Sink sink;
+    private final boolean legacyBoundaries;
     private final ArrayDeque<Integer> previous = new ArrayDeque<>();
     private final ArrayDeque<Interval> future = new ArrayDeque<>();
+    private final ArrayDeque<Runnable> pendingMarks = new ArrayDeque<>();
     private Reading last, pending;
     private double period, beatMs;
     private boolean anchored, reacquiring, waitingForRr;
@@ -65,6 +68,13 @@ public final class Signals {
     private int generation;
 
     public Signals(Sink sink) {
+        this(sink, FILTER);
+    }
+
+    /** The app always uses the current filter. Offline replay can verify an older export. */
+    public Signals(Sink sink, String filter) {
+        legacyBoundaries = LEGACY_FILTER.equals(filter);
+        if (!legacyBoundaries && !FILTER.equals(filter)) throw new IllegalArgumentException("Unsupported filter");
         this.sink = sink;
     }
 
@@ -102,8 +112,7 @@ public final class Signals {
                     && pending.durationMs > 0 && next.durationMs > 0
                     && Math.abs((pending.durationMs + next.durationMs) * 1e6 - span) <= period * 0.35) {
                 delayedPairs++;
-                accept(pending);
-                pending = null;
+                acceptPending();
                 accept(next);
                 return;
             }
@@ -124,17 +133,19 @@ public final class Signals {
     }
 
     public void mark(long seq, long ns, String kind, String sid, String side) throws IOException {
-        if ("note".equals(kind)) return;
-        flushPending();
         switch (kind) {
+            case "note":
+                return;
             case "set": case "rest_start": case "rest_end": case "undo_set":
-                hrr.mark(seq, ns, kind, sid, side);
-                break;
-            case "stop":
-                cut(ns, "rest_too_short");
-                break;
+                // A workout marker is not evidence of a radio gap. Wait for the next
+                // reading, then apply these markers between the two BPM samples.
+                if (legacyBoundaries) flushPending();
+                if (pending == null) hrr.mark(seq, ns, kind, sid, side);
+                else pendingMarks.add(() -> hrr.mark(seq, ns, kind, sid, side));
+                return;
             default:
-                cut(ns, kind);
+                flushPending();
+                cut(ns, "stop".equals(kind) ? "rest_too_short" : kind);
         }
     }
 
@@ -147,8 +158,13 @@ public final class Signals {
     private void flushPending() throws IOException {
         if (pending == null) return;
         cut(pending.ns, "unknown_coverage");
+        acceptPending();
+    }
+
+    private void acceptPending() throws IOException {
         accept(pending);
         pending = null;
+        while (!pendingMarks.isEmpty()) pendingMarks.remove().run();
     }
 
     private void cut(long ns, String reason) throws IOException {

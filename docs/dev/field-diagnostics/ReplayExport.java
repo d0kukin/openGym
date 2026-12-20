@@ -47,6 +47,44 @@ public final class ReplayExport {
     private final JSONArray intervals;
     private int nextInterval;
 
+    // Check recorder behaviour independently of the derived HRV/HRR summary.
+    // A measurement may predate its subscription ACK, but never the last resume.
+    private static final class Recording {
+        private boolean paused;
+        private long resumedAt;
+        private int pauses, subscriptions, disconnects, notes, errors;
+
+        void event(Row row, String kind, long ns) {
+            switch (kind) {
+                case "pause" -> {
+                    check(!paused, row.path + ".duplicatePause");
+                    paused = true;
+                    pauses++;
+                }
+                case "resume" -> {
+                    check(paused, row.path + ".unexpectedResume");
+                    paused = false;
+                    resumedAt = ns;
+                }
+                case "battery", "measurement" -> {
+                    check(!paused, row.path + ".whilePaused");
+                    check(ns >= resumedAt, row.path + ".beforeResume");
+                }
+                case "subscribed" -> subscriptions++;
+                case "disconnect" -> disconnects++;
+                case "note" -> notes++;
+                case "error" -> errors++;
+            }
+        }
+
+        void report(Signals s) {
+            System.out.printf("Recorder: subscriptions=%d disconnects=%d errors=%d pauses=%d notes=%d "
+                            + "delayedPairs=%d uncertainGaps=%d contactLost=%d malformed=%d%n",
+                    subscriptions, disconnects, errors, pauses, notes, s.delayedPairs, s.gaps,
+                    s.contactLostPackets, s.malformed);
+        }
+    }
+
     private ReplayExport(JSONArray intervals) {
         this.intervals = intervals;
     }
@@ -140,10 +178,12 @@ public final class ReplayExport {
     private void replay(JSONArray events, Row meta) throws IOException {
         meta.expect("schema", 1);
         meta.expect("source", "ble_hrs");
-        meta.expect("filterVersion", Signals.FILTER);
+        String filter = meta.obj.getString("filterVersion");
+        check(Signals.FILTER.equals(filter) || Signals.LEGACY_FILTER.equals(filter), "summary.filterVersion");
         check(!meta.obj.getString("reason").isBlank(), "summary.reason");
         check(!events.isEmpty(), "events.length");
-        Signals s = new Signals(this::interval);
+        Signals s = new Signals(this::interval, filter);
+        Recording recording = new Recording();
         var start = new Row(events.getJSONObject(0), "events[0]");
         start.expect("kind", "start");
         start.expect("seq", 0);
@@ -157,6 +197,7 @@ public final class ReplayExport {
             row.expect("seq", seq);
             String kind = event.getString("kind");
             long ns = row.timeNs();
+            recording.event(row, kind, ns);
             // Buffered notifications can arrive before the subscription acknowledgement.
             // Storage processes them in seq order and retains the greatest timestamp.
             endNs = Math.max(endNs, ns);
@@ -190,6 +231,7 @@ public final class ReplayExport {
         summary(meta, s);
         System.out.printf("OK: %d events, %d measurements, %d RR, %d accepted, %d segments, %d recoveries%n",
                 events.length(), s.packets, s.rawRr, s.validRr, s.segments, s.hrr.rests.size());
+        recording.report(s);
     }
 
     public static void main(String[] args) {
