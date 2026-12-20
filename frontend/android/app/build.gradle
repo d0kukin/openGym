@@ -181,8 +181,8 @@ androidComponents {
     }
     onVariants(selector().withBuildType("lab")) { variant ->
         variant.outputs.each { output ->
-            output.versionCode.set(20060)
-            output.versionName.set("1.4.7-lab.1")
+            output.versionCode.set(20061)
+            output.versionName.set("1.4.7-lab.2")
         }
     }
     // Keep Lab separate from both the published apps and upstream's .test builds.

@@ -17,6 +17,7 @@ public class HrmGattTest {
         final HrmGatt client = new HrmGatt(this, this);
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
         final List<String> calls = new ArrayList<>();
+        final List<Long> arrivals = new ArrayList<>();
         HrmGatt.Battery battery = HrmGatt.Battery.NONE;
         RuntimeException batteryError;
         boolean open, denied, off;
@@ -77,9 +78,10 @@ public class HrmGattTest {
         @Override public void onMeasurement(byte[] data, int epoch, long elapsedNs, long utcMs) {
             assertEquals(generation, epoch);
             assertArrayEquals(NO_CONTACT, data);
-            assertEquals(25, elapsedNs);
-            assertEquals(68, utcMs);
+            assertEquals(elapsedNs + 43, utcMs);
+            arrivals.add(elapsedNs);
             measurements++;
+            if ("measurement".equals(stopAt)) client.close();
         }
 
         @Override public void onBattery(byte[] data, int epoch, long elapsedNs, long utcMs) {
@@ -96,9 +98,13 @@ public class HrmGattTest {
             failures++;
         }
 
-        void subscribeHeart() {
+        void requestSubscription() {
             client.connected(generation);
             client.discovered(generation, 0);
+        }
+
+        void subscribeHeart() {
+            requestSubscription();
             client.descriptorWritten(generation, true, 0);
         }
     }
@@ -112,10 +118,10 @@ public class HrmGattTest {
         client.connected(1);
         client.connected(1);
         client.descriptorWritten(1, true, 0);
+        client.measurement(1, NO_CONTACT, 25, 68); // No subscription request yet.
         client.discovered(1, 0);
         client.discovered(1, 0);
         client.descriptorWritten(1, false, 0);
-        client.measurement(1, NO_CONTACT, 25, 68);
         assertEquals(0, sensor.measurements);
         assertEquals(Arrays.asList("connecting", "connect", "discover", "subscribing", "write"), sensor.calls);
         client.descriptorWritten(1, true, 0);
@@ -126,6 +132,66 @@ public class HrmGattTest {
         sensor.advance(10_000); // A short gap must not tear down the link.
         assertEquals(2, sensor.measurements);
         assertEquals(0, sensor.releases);
+    }
+
+    @Test public void immediateNotificationsWaitForHeartAckAndKeepOrderAndBothClocks() {
+        client.start();
+        sensor.requestSubscription();
+        HrmGatt.PacketQueue queue = client.new PacketQueue(1);
+        byte[] mutable = NO_CONTACT.clone();
+        queue.post(mutable, b -> client.measurement(1, b, 20, 63));
+        queue.post(mutable, b -> client.measurement(1, b, 21, 64));
+        mutable[1] = 0;
+        sensor.advance(1);
+        client.descriptorWritten(1, false, 0);
+        assertEquals(0, sensor.measurements);
+        assertFalse(sensor.calls.contains("battery"));
+        client.descriptorWritten(1, true, 0);
+        client.descriptorWritten(1, true, 0);
+        client.measurement(1, NO_CONTACT, 25, 68);
+        assertEquals(Arrays.asList(20L, 21L, 25L), sensor.arrivals);
+    }
+
+    @Test public void failedOrTimedOutSubscriptionDiscardsEarlyNotificationsAcrossGenerations() {
+        for (boolean timeout : new boolean[]{false, true}) {
+            Fake f = new Fake();
+            f.client.start();
+            f.requestSubscription();
+            f.client.measurement(1, NO_CONTACT, 20, 63);
+            if (timeout) f.advance(10_000);
+            else f.client.descriptorWritten(1, true, 3);
+            f.advance(1100);
+            f.requestSubscription();
+            f.client.measurement(1, NO_CONTACT, 21, 64);
+            f.client.descriptorWritten(1, true, 0);
+            f.client.measurement(2, NO_CONTACT, 25, 68);
+            f.client.descriptorWritten(2, true, 0);
+            assertEquals(Arrays.asList(25L), f.arrivals);
+        }
+    }
+
+    @Test public void stopWhileDrainingEarlyNotificationsCancelsRemainingWork() {
+        sensor.stopAt = "measurement";
+        client.start();
+        sensor.requestSubscription();
+        client.measurement(1, NO_CONTACT, 20, 63);
+        client.measurement(1, NO_CONTACT, 25, 68);
+        client.descriptorWritten(1, true, 0);
+        assertEquals(Arrays.asList(20L), sensor.arrivals);
+        assertFalse(sensor.calls.contains("battery"));
+        assertTrue(sensor.tasks.isEmpty());
+    }
+
+    @Test public void subscriptionBufferIsBoundedAndOverflowIsVisible() {
+        client.start();
+        sensor.requestSubscription();
+        for (int i = 0; i < HrmGatt.MAX_PENDING; i++) client.measurement(1, NO_CONTACT, 25, 68);
+        assertTrue(sensor.open);
+        client.measurement(1, NO_CONTACT, 25, 68);
+        client.descriptorWritten(1, true, 0);
+        assertEquals(1, sensor.failures);
+        assertTrue(sensor.failure.contains("переполнена"));
+        assertEquals(0, sensor.measurements);
     }
 
     @Test public void stopDuringDiscoveryAndBackoffWinsOverQueuedWork() {

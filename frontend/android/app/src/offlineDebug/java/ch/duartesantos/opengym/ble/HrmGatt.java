@@ -3,6 +3,7 @@ package ch.duartesantos.opengym.ble;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.os.Handler;
+import java.util.ArrayDeque;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -38,10 +39,12 @@ final class HrmGatt {
     private static final int SILENT_MS = 25_000;
     private static final int RADIO_CHECK_MS = 5_000;
     static final int MAX_PENDING = 128;
+    private static final String OVERFLOW = "Очередь записи переполнена. Часть данных потеряна. Подключите датчик заново.";
     private static final String PERMISSION = "Разрешите доступ к устройствам поблизости и подключите датчик заново.";
 
     private final Driver driver;
     private final Listener listener;
+    private final ArrayDeque<Runnable> beforeAck = new ArrayDeque<>();
     private final Runnable checkRadio = this::checkRadio;
     private Phase phase = Phase.NEW;
     private Battery battery = Battery.NONE;
@@ -68,6 +71,11 @@ final class HrmGatt {
         if (phase == Phase.CLOSED) return;
         phase = Phase.CLOSED;
         driver.cancel(checkRadio);
+        releaseConnection();
+    }
+
+    private void releaseConnection() {
+        beforeAck.clear();
         cancelTimer();
         driver.release();
     }
@@ -151,8 +159,7 @@ final class HrmGatt {
     void lost(int epoch, Integer status) {
         if (epoch != generation || phase == Phase.CLOSED || phase == Phase.WAITING) return;
         phase = Phase.WAITING;
-        cancelTimer();
-        driver.release();
+        releaseConnection();
         listener.onState("disconnect", generation, status);
         if (!available()) return;
         if (retries == RETRY_SECONDS.length) {
@@ -211,7 +218,8 @@ final class HrmGatt {
         subscribedAt = driver.elapsedMs();
         lastPacketAt = -1;
         listener.onState("subscribed", generation, status);
-        if (phase == Phase.CLOSED) return;
+        while (!beforeAck.isEmpty()) beforeAck.removeFirst().run();
+        if (phase != Phase.SUBSCRIBED) return;
         // Battery is optional. Never gate heart-rate events on its completion.
         try {
             battery = driver.requestBattery();
@@ -237,7 +245,7 @@ final class HrmGatt {
                 full = true;
                 driver.later(() -> {
                     if (epoch == generation && phase != Phase.CLOSED && phase != Phase.WAITING)
-                        fail("Очередь записи переполнена. Часть данных потеряна. Подключите датчик заново.", null);
+                        fail(OVERFLOW, null);
                 }, 0);
                 return;
             }
@@ -251,12 +259,23 @@ final class HrmGatt {
     }
 
     void measurement(int epoch, byte[] data, long elapsedNs, long utcMs) {
-        if (epoch != generation || phase != Phase.SUBSCRIBED) return;
+        if (epoch != generation) return;
+        // Some sensors notify immediately, before Android delivers the CCCD write result.
+        // PacketQueue already copied the value. Keep the arrival clocks, even across a delayed ACK.
+        if (phase == Phase.SUBSCRIBING) {
+            if (beforeAck.size() == MAX_PENDING) fail(OVERFLOW, null);
+            else beforeAck.addLast(() -> deliver(data, elapsedNs, utcMs));
+        } else if (phase == Phase.SUBSCRIBED) {
+            deliver(data, elapsedNs, utcMs);
+        }
+    }
+
+    private void deliver(byte[] data, long elapsedNs, long utcMs) {
         long now = driver.elapsedMs();
         if (lastPacketAt < 0 || now - lastPacketAt > RADIO_CHECK_MS) continuousSince = now;
         lastPacketAt = now;
         if (now - continuousSince >= STABLE_MS) retries = 0;
-        listener.onMeasurement(data, epoch, elapsedNs, utcMs);
+        listener.onMeasurement(data, generation, elapsedNs, utcMs);
     }
 
     void battery(int epoch, boolean read, int status, byte[] data, long elapsedNs, long utcMs) {

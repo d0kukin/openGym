@@ -125,6 +125,7 @@ public final class HeartRateService extends Service {
             if (accepted && "rest_end".equals(kind)) s.rest = null;
             if (accepted && ("pause".equals(kind) || "resume".equals(kind))) {
                 s.paused = "pause".equals(kind);
+                if (!s.paused) s.resumedNs = elapsedNs;
                 s.clearReading();
                 s.updateNotification();
             }
@@ -244,6 +245,7 @@ public final class HeartRateService extends Service {
         RestWindow rest;
         Boolean contact;
         long lastMs = -1;
+        long resumedNs;
 
         Session(TelemetryStore db, BluetoothDevice device, String wid, PluginCall call) {
             this.db = db;
@@ -331,8 +333,13 @@ public final class HeartRateService extends Service {
             catch (RuntimeException e) { finish("error", STORAGE_ERROR); }
         }
 
+        // A callback held until subscription succeeds can have arrived during an earlier pause.
+        private boolean accepts(int gen, long elapsedNs) {
+            return current == this && !paused && gen == generation && elapsedNs >= resumedNs;
+        }
+
         @Override public void onMeasurement(byte[] data, int gen, long elapsedNs, long utcMs) {
-            if (current != this || paused || gen != generation) return;
+            if (!accepts(gen, elapsedNs)) return;
             try {
                 expireRest(elapsedNs, utcMs);
                 Hrm.Packet packet = db.packet(id, gen, elapsedNs, utcMs, data);
@@ -346,7 +353,7 @@ public final class HeartRateService extends Service {
         }
 
         @Override public void onBattery(byte[] data, int gen, long elapsedNs, long utcMs) {
-            if (current != this || paused || gen != generation) return;
+            if (!accepts(gen, elapsedNs)) return;
             try {
                 expireRest(elapsedNs, utcMs);
                 battery = db.battery(id, gen, elapsedNs, utcMs, data);

@@ -5,7 +5,7 @@ import asyncio
 import struct
 from pathlib import Path
 
-from bumble import gatt, hci
+from bumble import att, gatt, hci
 from bumble.device import Device
 from bumble.transport import open_transport
 
@@ -25,12 +25,24 @@ def synthetic_packet(index, steady=False):
     return bytes([0x16, 96]) + struct.pack("<H", 640) * count
 
 
-async def serve(port, disconnect_after, silent_after, steady):
+def delay_subscription_ack(server, heart, delay_ms):
+    # Apply the CCCD immediately, but let the first notifications precede ATT Write Response.
+    async def write(bearer, value):
+        server.write_cccd(bearer, heart, value)
+        await asyncio.sleep(delay_ms / 1000)
+
+    value = att.AttributeValueV2(read=lambda bearer: server.read_cccd(bearer, heart), write=write)
+    heart.descriptors = [gatt.Descriptor("2902", att.Attribute.READABLE | att.Attribute.WRITEABLE, value)]
+
+
+async def serve(port, disconnect_after, silent_after, steady, ack_delay_ms):
     async with await open_transport(f"android-netsim:127.0.0.1:{port}") as link:
         device = Device.with_hci("Lab virtual HRM", hci.Address("F1:F2:F3:F4:F5:F6"), link.source, link.sink)
         heart = gatt.Characteristic(
             "2A37", gatt.Characteristic.Properties.NOTIFY, gatt.Characteristic.Permissions(0)
         )
+        if ack_delay_ms:
+            delay_subscription_ack(device.gatt_server, heart, ack_delay_ms)
         battery = gatt.Characteristic(
             "2A19", gatt.Characteristic.Properties.READ, gatt.Characteristic.Permissions.READABLE, b"\x4b"
         )
@@ -89,11 +101,14 @@ if __name__ == "__main__":
     parser.add_argument("--disconnect-after", type=int, default=0, help="Interrupt the link once after N notifications")
     parser.add_argument("--silent-after", type=int, default=0, help="Stop notifying once without dropping the link")
     parser.add_argument("--steady", action="store_true", help="Generate continuous RR without contact-loss examples")
+    parser.add_argument("--ack-delay-ms", type=int, default=0, help="Delay the HRS subscription response by 0–5000 ms")
     args = parser.parse_args()
+    if not 0 <= args.ack_delay_ms <= 5000:
+        parser.error("--ack-delay-ms must be between 0 and 5000")
     if not args.port:
         config = dict(line.split("=", 1) for line in Path("/tmp/netsim.ini").read_text().splitlines() if "=" in line)
         args.port = int(config["grpc.port"])
     try:
-        asyncio.run(serve(args.port, args.disconnect_after, args.silent_after, args.steady))
+        asyncio.run(serve(args.port, args.disconnect_after, args.silent_after, args.steady, args.ack_delay_ms))
     except KeyboardInterrupt:
         pass
