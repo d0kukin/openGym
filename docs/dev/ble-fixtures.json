@@ -15,7 +15,9 @@
     { "id": "lost-no-rr", "hex": "04 60", "bpm": 96, "contact": false, "rr": [] },
     { "id": "contact-no-rr", "hex": "06 60", "bpm": 96, "contact": true, "rr": [] },
     { "id": "reacquire", "hex": "16 60 40 06", "bpm": 96, "contact": true, "rr": [1600] },
-    { "id": "settle", "hex": "16 60 80 02", "bpm": 96, "contact": true, "rr": [640] }
+    { "id": "settle", "hex": "16 60 80 02", "bpm": 96, "contact": true, "rr": [640] },
+    { "id": "regular-pair", "hex": "16 78 00 02 00 02", "bpm": 120, "contact": true, "rr": [512, 512] },
+    { "id": "long-with-contact", "hex": "16 78 E0 03", "bpm": 120, "contact": true, "rr": [992] }
   ],
   "malformedMeasurement": [
     { "hex": "", "error": "missing_flags" },
@@ -44,6 +46,62 @@
     { "t": 7000, "measurement": "settle" }
   ],
   "replayExpected": { "events": 9, "measurements": 8, "rawRr": 7, "contactLostRr": 2, "contactOnlySegments": [2, 3] },
+  "deliveryCases": [
+    {
+      "id": "subscription-cycle",
+      "events": [
+        { "t": 0, "measurement": "regular-pair" },
+        { "t": 1000, "measurement": "regular-pair" },
+        { "t": 1500, "subscribed": false },
+        { "t": 4600, "subscribed": true },
+        { "t": 5000, "measurement": "regular-pair" },
+        { "t": 6000, "measurement": "regular-pair" }
+      ],
+      "expected": { "rawRr": 8, "segments": [4, 4], "adjacentPairs": 6, "missingPacketCount": null }
+    },
+    {
+      "id": "delayed-pair",
+      "events": [
+        { "t": 0, "measurement": "regular-pair" },
+        { "t": 1000, "measurement": "regular-pair" },
+        { "t": 2994, "measurement": "regular-pair" },
+        { "t": 2997, "batteryHex": "2A" },
+        { "t": 3000, "measurement": "regular-pair" },
+        { "t": 4000, "measurement": "regular-pair" }
+      ],
+      "expected": {
+        "rawRr": 10, "segments": [10], "adjacentPairs": 9, "arrivalPairMs": [1994, 6],
+        "relativeBeatEndsMs": [-500, 0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000]
+      }
+    },
+    {
+      "id": "stop-before-catch-up",
+      "events": [
+        { "t": 0, "measurement": "regular-pair" },
+        { "t": 1000, "measurement": "regular-pair" },
+        { "t": 2994, "measurement": "regular-pair" },
+        { "t": 2995, "stop": true }
+      ],
+      "expected": { "rawRr": 6, "segments": [4, 2], "adjacentPairs": 4, "missingPacketCount": null }
+    },
+    {
+      "id": "contact-true-outlier",
+      "events": [
+        { "t": 0, "measurement": "regular-pair" },
+        { "t": 1000, "measurement": "regular-pair" },
+        { "t": 2000, "measurement": "regular-pair" },
+        { "t": 3000, "measurement": "long-with-contact" },
+        { "t": 4000, "measurement": "regular-pair" },
+        { "t": 5000, "measurement": "regular-pair" },
+        { "t": 6000, "measurement": "regular-pair" }
+      ],
+      "expected": { "rawRr": 13, "candidateIndices": [6], "segments": [6, 6], "adjacentPairs": 10 }
+    }
+  ],
+  "clockSimulation": {
+    "measurement": "regular-pair", "packetCount": 1001, "arrivalStepMs": 1002,
+    "expected": { "elapsedMs": 1002000, "rrAfterFirstMs": 1000000, "residualMs": 2000, "rawRr": 2002, "segments": [2002] }
+  },
   "mathOnly": {
     "nnTicks": [1024, 1088, 1024, 1056],
     "rmssdMs": 54.126588, "sampleSdnnMs": 29.919597, "pnn50Percent": 66.666667,
