@@ -15,6 +15,37 @@ public class MetricsTest {
         return Hrm.parse(new byte[] {0, (byte) value});
     }
 
+    private static Signals recordingMarkedAt(int tick) throws IOException {
+        Signals s = new Signals(row -> {});
+        long seq = 0;
+        // Same pulse trace and end of rest. Only the check mark moves.
+        for (int second = 0; second <= 100; second++) {
+            int pulse = 110;
+            if (second >= 15 && second < 45) pulse = 120;
+            if (second >= 60) pulse = 100;
+            s.measurement(seq++, second * SECOND, 1, bpm(pulse));
+            if (second == tick) s.mark(seq++, second * SECOND, "set", "a", null);
+        }
+        s.mark(seq, 100 * SECOND, "rest_end", "a", null);
+        s.finish(100 * SECOND);
+        return s;
+    }
+
+    @Test public void laterCheckMarkMovesBaselineAndTargetsWithoutChangingRecordedPulse() throws IOException {
+        Signals early = recordingMarkedAt(10), late = recordingMarkedAt(25);
+        assertEquals(101, early.packets);
+        assertEquals(early.packets, late.packets);
+        assertEquals(early.averageBpm(), late.averageBpm());
+        assertEquals(early.maxBpm, late.maxBpm);
+        Hrr.Rest first = early.hrr.rests.get(0), second = late.hrr.rests.get(0);
+        assertEquals(110, first.baseline, 0);
+        assertEquals(120, second.baseline, 0);
+        assertEquals(-10, first.targets[0].drop, 0);
+        assertEquals(10, second.targets[0].drop, 0);
+        assertEquals(10, first.targets[1].drop, 0);
+        assertEquals(20, second.targets[1].drop, 0);
+    }
+
     @Test public void restMustReachEachTargetEvenIfTheWindowHasStarted() throws IOException {
         for (int length : new int[] {29, 30, 45, 60, 120}) {
             Signals s = new Signals(row -> fail("BPM alone cannot supply RR"));
